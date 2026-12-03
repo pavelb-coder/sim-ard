@@ -343,6 +343,18 @@ export class CheckContext {
     return Object.values(this.trace.lcd || {}).map((lines) => (Array.isArray(lines) ? lines.join(' ') : ''));
   }
 
+  /** Цвета на адресных светодиодах по последнему show(): [r,g,b] по адресам. */
+  pixels(partId = null) {
+    const all = this.trace.pixels || {};
+    return partId ? (all[partId] || []) : Object.values(all).flat();
+  }
+
+  /** Сколько оттенков успело побывать на модуле (проверка «цвет меняется»). */
+  coloursSeen(partId = null) {
+    if (partId) return Object.keys((this.trace.pixelSeen || {})[partId] || {});
+    return [...new Set(Object.values(this.trace.pixelSeen || {}).flatMap((m) => Object.keys(m)))];
+  }
+
   /** Сколько точек горит на матрице. */
   litDots(partId = null) {
     return this.grid(partId).flat().filter(Boolean).length;

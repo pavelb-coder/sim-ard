@@ -5834,6 +5834,62 @@
    }
   },
   {
+   "id": "ws2812-single",
+   "name": "Один адресный светодиод: цвет по кругу",
+   "board": "uno",
+   "code": "// Один адресный светодиод WS2812B.\n// Внутри корпуса стоит микросхема-драйвер, поэтому скетч такой же, как для\n// ленты, только светодиод в объекте один и адрес у него единственный — 0.\n// Данные идут по одному проводу: с вывода D6 на DIN светодиода.\n\n#include <Adafruit_NeoPixel.h>\n\nconst int LED_PIN = 6;\n\nAdafruit_NeoPixel pixel(1, LED_PIN, NEO_GRB + NEO_KHZ800);\n\nvoid setup() {\n  Serial.begin(9600);\n  pixel.begin();\n  pixel.setBrightness(150);        // один белый светодиод — это 60 мА, этого хватает\n  pixel.show();\n  Serial.println(\"Один адресный светодиод готов\");\n}\n\nvoid loop() {\n  pixel.setPixelColor(0, pixel.Color(255, 0, 0));\n  pixel.show();\n  Serial.println(\"красный\");\n  delay(600);\n\n  pixel.setPixelColor(0, pixel.Color(255, 140, 0));\n  pixel.show();\n  Serial.println(\"оранжевый\");\n  delay(600);\n\n  pixel.setPixelColor(0, pixel.Color(0, 255, 60));\n  pixel.show();\n  Serial.println(\"зелёный\");\n  delay(600);\n\n  pixel.setPixelColor(0, pixel.Color(0, 60, 255));\n  pixel.show();\n  Serial.println(\"синий\");\n  delay(600);\n}\n",
+   "schematic": {
+    "parts": [
+     {
+      "id": "b1",
+      "type": "uno",
+      "x": 0,
+      "y": 0,
+      "props": {}
+     },
+     {
+      "id": "w1",
+      "type": "ws2812s",
+      "x": 0,
+      "y": 210,
+      "props": {}
+     }
+    ],
+    "wires": [
+     {
+      "a": {
+       "compId": "b1",
+       "pin": "5V"
+      },
+      "b": {
+       "compId": "w1",
+       "pin": "5V"
+      }
+     },
+     {
+      "a": {
+       "compId": "b1",
+       "pin": "GND2"
+      },
+      "b": {
+       "compId": "w1",
+       "pin": "GND"
+      }
+     },
+     {
+      "a": {
+       "compId": "b1",
+       "pin": "D6"
+      },
+      "b": {
+       "compId": "w1",
+       "pin": "DIN"
+      }
+     }
+    ]
+   }
+  },
+  {
    "id": "linecar-line",
    "name": "Робот-тележка «Эвольвектор»: езда по линии",
    "board": "uno",

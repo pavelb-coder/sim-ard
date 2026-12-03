@@ -599,7 +599,7 @@ export function createLibraries(bus) {
   }
 
   // сколько светодиодов у модуля, если шина не сообщила (проверки без схемы)
-  const WS_FALLBACK = { ws2812: 8, ws2812m: 64, ws2812r: 12 };
+  const WS_FALLBACK = { ws2812: 8, ws2812m: 64, ws2812r: 12, ws2812s: 1 };
 
   class Adafruit_NeoPixel {
     constructor(count = 8, pin = 6, type = 0) {
@@ -617,7 +617,8 @@ export function createLibraries(bus) {
       if (!this._part) {
         this._part = bus.partOnPin(this.pin, 'ws2812')
           || bus.partOnPin(this.pin, 'ws2812m')
-          || bus.partOnPin(this.pin, 'ws2812r');
+          || bus.partOnPin(this.pin, 'ws2812r')
+          || bus.partOnPin(this.pin, 'ws2812s');
       }
       return this._part;
     }
