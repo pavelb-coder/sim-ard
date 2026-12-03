@@ -1893,8 +1893,8 @@ console.log('\nЗадания «Эвольвектора»: эталоны пр�
   const examples = EXAMPLES;
   const byId = Object.fromEntries(examples.map((e) => [e.id, e]));
 
-  check('в курсе 46 заданий: 8 базовых, 32 из наборов «Эвольвектор», 5 датчиков, экран, лента, тележка, гирлянда, ток, часы и матрица',
-    TASKS.length === 46 && TASKS.filter((t) => t.id.startsWith('ev-') || t.id === 'usb-link').length === 38,
+  check('в курсе 47 заданий: 8 базовых, 33 из наборов «Эвольвектор», 5 датчиков, экран, лента, тележка, гирлянда, ток, часы, матрица и одиночный диод',
+    TASKS.length === 47 && TASKS.filter((t) => t.id.startsWith('ev-') || t.id === 'usb-link').length === 39,
     `всего ${TASKS.length}`);
   check('у заданий уникальные id и заполнены уровень, тема, минуты, цели и проверки',
     new Set(TASKS.map((t) => t.id)).size === TASKS.length
@@ -2226,7 +2226,7 @@ console.log('\nWS2812: адресная лента, матрица и кольц
   // --- библиотека: цвета, яркость, show()
   const stripPart = (props = {}) => ({ id: 'w1', type: 'ws2812', props });
   const wsBus = (part, pin = 6) => ({
-    partOnPin: (p, type) => (Number(p) === pin && ['ws2812', 'ws2812m', 'ws2812r'].includes(type) ? part : null),
+    partOnPin: (p, type) => (Number(p) === pin && ['ws2812', 'ws2812m', 'ws2812r', 'ws2812s'].includes(type) ? part : null),
     firstOfType: () => null,
     partsOfType: () => [part],
     sameNet: () => false,
@@ -2273,6 +2273,64 @@ console.log('\nWS2812: адресная лента, матрица и кольц
       part.props.pixels.length === 64 && part.props.pixels[63][0] === 252,
       `${part.props.pixels.length} адресов`);
   }
+  // --- одинокий адресный светодиод
+  {
+    const one = PARTS.ws2812s;
+    check('одиночный адресный светодиод: четыре вывода и один светодиод в паспорте',
+      one && one.pixels === 1 && ids(one).length === 4
+      && ['5V', 'DIN', 'GND', 'DOUT'].every((x) => ids(one).includes(x)),
+      `выводы: ${one ? ids(one).join(' ') : '—'}`);
+    check('у одиночного светодиода есть паспорт питания на 5 В',
+      Boolean(one?.rating) && one.rating.vMax >= 5 && one.rating.plus === '5V',
+      JSON.stringify(one?.rating && { vMax: one.rating.vMax, plus: one.rating.plus }));
+  }
+  {
+    const white = [[255, 255, 255]];
+    const c = solveWithInfo([mk('uno', 'b1'), mk('ws2812s', 's1', { pixels: white, brightness: 255 })],
+      [w(1, 'b1', '5V2', 's1', '5V'), w(2, 'b1', 'GND2', 's1', 'GND'), w(3, 'b1', 'D6', 's1', 'DIN')]);
+    const amps = c.partInfo.get('s1')?.current || 0;
+    check('один белый адресный светодиод — это около 60 мА',
+      amps > 0.05 && amps < 0.08, `${Math.round(amps * 1000)} мА`);
+    check('питание одиночного светодиода видно в модели цепи (info.powered)',
+      c.partInfo.get('s1')?.powered === true, String(c.partInfo.get('s1')?.powered));
+  }
+  {
+    const part = { id: 's1', type: 'ws2812s', props: {} };
+    const { Adafruit_NeoPixel } = createLibraries(wsBus(part));
+    const neo = new Adafruit_NeoPixel(1, 6, 0);
+    neo.begin();
+    neo.setPixelColor(0, 255, 40, 0);
+    neo.show();
+    check('библиотека работает с одиночным светодиодом: один адрес и его цвет',
+      part.props.pixels.length === 1 && part.props.pixels[0].join(',') === '255,40,0',
+      JSON.stringify(part.props.pixels));
+    neo.setPixelColor(1, 0, 0, 255);       // адреса 1 не существует
+    neo.show();
+    check('адрес 1 у одиночного светодиода игнорируется, как в железе',
+      part.props.pixels.length === 1 && part.props.pixels[0].join(',') === '255,40,0',
+      JSON.stringify(part.props.pixels));
+  }
+  {
+    // цепочка «лента (8) → одиночный (1)»: адрес 8 попадает уже на одиночный
+    const strip8 = { id: 'w1', type: 'ws2812', props: {} };
+    const single1 = { id: 's1', type: 'ws2812s', props: {} };
+    const chainBus = {
+      ...wsBus(strip8),
+      wsChain: (pin) => (Number(pin) === 6 ? [strip8, single1] : []),
+      wsCapacity: (part) => ({ ws2812: 8, ws2812r: 12, ws2812m: 64, ws2812s: 1 }[part.type] || 8),
+    };
+    const { Adafruit_NeoPixel } = createLibraries(chainBus);
+    const neo = new Adafruit_NeoPixel(9, 6, 0);
+    neo.begin();
+    neo.setPixelColor(0, 255, 0, 0);
+    neo.setPixelColor(8, 0, 0, 255);
+    neo.show();
+    check('одиночный светодиод продолжает цепочку: адрес 8 — это его единственный пиксель',
+      strip8.props.pixels.length === 8 && strip8.props.pixels[0].join(',') === '255,0,0'
+      && single1.props.pixels.length === 1 && single1.props.pixels[0].join(',') === '0,0,255',
+      JSON.stringify(single1.props.pixels));
+  }
+
   // --- цепочка модулей: DOUT одной ленты → DIN следующей
   {
     const strip1 = { id: 'w1', type: 'ws2812', props: {} };
@@ -2365,6 +2423,25 @@ void loop(){ strip.setPixelColor(0, strip.Color(255, 0, 0)); strip.show(); }`);
     check('задания про ленту и матрицу: по 6 проверок и эталон',
       Boolean(taskStrip && taskMatrix) && taskStrip.checks.length === 6 && taskMatrix.checks.length === 6
       && taskStrip.solutionExample === 'ws2812-rainbow' && taskMatrix.solutionExample === 'ws2812-matrix');
+
+    // --- одиночный адресный светодиод: пример и задание
+    const singleEx = ex('ws2812-single');
+    check('пример про одиночный адресный светодиод: модуль ws2812s и три провода',
+      Boolean(singleEx) && singleEx.schematic.parts.some((p) => p.type === 'ws2812s')
+      && singleEx.schematic.wires.length === 3
+      && singleEx.schematic.wires.some((x) => x.b.pin === 'DIN')
+      && /Adafruit_NeoPixel\s+\w+\s*\(\s*1\s*,/.test(singleEx.code),
+      singleEx ? `${singleEx.schematic.wires.length} проводов` : 'примера нет');
+    const tSingle = transpile(singleEx.code);
+    check('скетч одиночного светодиода компилируется и создаёт объект на один пиксель',
+      tSingle.errors.length === 0 && /new Adafruit_NeoPixel\(1,/.test(tSingle.js),
+      tSingle.errors[0]?.msg || tSingle.js.slice(0, 120));
+    const taskSingle = TASKS.find((t) => t.id === 'ev-ws2812-single');
+    check('задание про одиночный светодиод: 8 проверок, схема/код/работа и эталон',
+      Boolean(taskSingle) && taskSingle.checks.length === 8
+      && taskSingle.solutionExample === 'ws2812-single'
+      && ['schema', 'code', 'behavior'].every((k) => taskSingle.checks.some((c) => c.kind === k)),
+      taskSingle ? `${taskSingle.checks.length} проверок` : 'задания нет');
   }
 }
 

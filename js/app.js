@@ -182,6 +182,7 @@ function iconFor(type) {
     case 'sr595': return `<svg ${c} aria-hidden="true"><rect x="6" y="2" width="14" height="14" rx="1.5"/><path d="M10 4v-2M13 4v-2M16 4v-2M10 16v2M13 16v2M16 16v2" /><path d="M9 8h8M9 11h5" stroke="#3fd07a"/></svg>`;
     case 'sr165': return `<svg ${c} aria-hidden="true"><rect x="6" y="2" width="14" height="14" rx="1.5"/><path d="M10 4v-2M13 4v-2M16 4v-2"/><path d="M20 6h4M20 12h4"/><path d="M9 9h8"/></svg>`;
     case 'ws2812': return `<svg ${c} aria-hidden="true"><rect x="1" y="7" width="24" height="5" rx="1.5" fill="#1b2530" stroke="#1b2530"/><rect x="3" y="8.5" width="3.4" height="2" fill="#ff8a3d"/><rect x="8" y="8.5" width="3.4" height="2" fill="#4ade80"/><rect x="13" y="8.5" width="3.4" height="2" fill="#37b6ff"/><rect x="18" y="8.5" width="3.4" height="2" fill="#ffd166"/></svg>`;
+    case 'ws2812s': return `<svg ${c} aria-hidden="true"><rect x="1" y="5" width="24" height="9" rx="1.5" fill="#1b2530" stroke="#1b2530"/><rect x="9" y="6.5" width="8" height="6" rx="1" fill="#3a4a58"/><rect x="11" y="8" width="4" height="3" fill="#ff8a3d"/><path d="M2 9.5h3M22 9.5h2" stroke="#4d5c69"/></svg>`;
     case 'ws2812m': return `<svg ${c} aria-hidden="true"><rect x="3" y="2" width="20" height="14" rx="1.5" fill="#1b2530" stroke="#1b2530"/><path d="M6 5h2M10 5h2M14 5h2M18 5h2M6 9h2M10 9h2M14 9h2M18 9h2M6 13h2M10 13h2M14 13h2M18 13h2" stroke="#ff8a3d"/></svg>`;
     case 'ws2812r': return `<svg ${c} aria-hidden="true"><circle cx="13" cy="9" r="6.5" fill="none"/><circle cx="13" cy="2.5" r="1.5" fill="#ff8a3d" stroke="none"/><circle cx="19.5" cy="9" r="1.5" fill="#4ade80" stroke="none"/><circle cx="6.5" cy="9" r="1.5" fill="#37b6ff" stroke="none"/><circle cx="13" cy="15.5" r="1.5" fill="#ffd166" stroke="none"/></svg>`;
     case 'stepper28byj': return `<svg ${c} aria-hidden="true"><rect x="2" y="5" width="10" height="9" rx="1"/><circle cx="18" cy="9" r="5"/><circle cx="18" cy="9" r="1.6"/><path d="M18 4v2"/></svg>`;
@@ -462,7 +463,6 @@ function makeBus(boardPart) {
      * библиотечная переменная может управлять сразу несколькими модулями.
      */
     wsChain(pinNum) {
-      const WS_TYPES = ['ws2812', 'ws2812m', 'ws2812r'];
       const pin = spec.pins.find((p) => p.num === Number(pinNum));
       if (!pin) return [];
       let net = circuit.netOf(boardPart.id, pin.id);
@@ -1279,6 +1279,9 @@ async function loadExample(ex) {
  * Проверки заданий читают именно эти наблюдения — подделать их из скетча
  * нельзя, потому что пишет их сам симулятор.
  */
+/** Типы деталей с адресными светодиодами (общие для трассы и проверок). */
+const WS_TYPES = ['ws2812', 'ws2812m', 'ws2812r', 'ws2812s'];
+
 const trace = {
   hasRun: false,
   startedAt: 0,
@@ -1291,6 +1294,7 @@ const trace = {
   servos: {},          // 'srv' → { min, max }
   lcd: {},             // 'lcd' → строки на экране
   pixels: {},          // 'ws1' → цвета адресной ленты/матрицы после show()
+  pixelSeen: {},       // 'ws1' → какие оттенки вообще были на модуле
   linecar: {},          // 'rb1' → сколько проехала, сколько времени видела линию
   grids: {},            // 'mx1' → точечная картинка матрицы MAX7219 8×8
   acs: {},              // 'acs1' → самый большой ток, который видел датчик
@@ -1314,6 +1318,7 @@ function resetTrace() {
   trace.servos = {};
   trace.lcd = {};
   trace.pixels = {};
+  trace.pixelSeen = {};
   trace.linecar = {};
   trace.grids = {};
   trace.acs = {};
@@ -1387,9 +1392,19 @@ function sampleTrace(res) {
     if (p.type === 'button' && p.props?.pressed) {
       trace.pressSeen = true;
       trace.ledWhilePressed = Math.max(trace.ledWhilePressed, maxLed);
-    } else if (p.type === 'ws2812' || p.type === 'ws2812m' || p.type === 'ws2812r') {
+    } else if (WS_TYPES.includes(p.type)) {
       const px = Array.isArray(p.props?.pixels) ? p.props.pixels : [];
-      if (px.length) trace.pixels[p.id] = px.map((c) => [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0]);
+      if (px.length) {
+        trace.pixels[p.id] = px.map((c) => [Number(c[0]) || 0, Number(c[1]) || 0, Number(c[2]) || 0]);
+        // все оттенки, которые успели побывать на модуле: нужно проверкам
+        // «цвет меняется», а не «горит один раз и всё»
+        const seen = trace.pixelSeen[p.id] || (trace.pixelSeen[p.id] = {});
+        for (const c of trace.pixels[p.id]) {
+          if (c[0] + c[1] + c[2] <= 12) continue;
+          const k = c.join(',');
+          seen[k] = (seen[k] || 0) + 1;
+        }
+      }
     } else if (p.type === 'linecar') {
       const st = p.__car || {};
       const car = trace.linecar[p.id] || { distance: 0, onLine: 0, offLine: 0, changes: 0, sensors: [false, false] };

@@ -2327,6 +2327,80 @@ export const TASKS = [
     solutionExample: 'ws2812-garland',
   },
 
+  // ------------------------------------------------ один адресный диод ------
+
+  {
+    id: 'ev-ws2812-single',
+    title: 'Один адресный светодиод WS2812B',
+    level: 2,
+    topic: 'Адресные светодиоды',
+    minutes: 15,
+    brief: 'Одиночный WS2812B — это тот же адресный светодиод, что и в ленте, только один: внутри корпуса уже стоит драйвер, поэтому с платы идёт один провод данных. Подключите модуль и заставьте его переливаться разными цветами.',
+    goals: [
+      '«5V» и «GND» модуля — к питанию, «DIN» — на цифровой вывод',
+      'Adafruit_NeoPixel ровно на один светодиод',
+      'Цвет задаётся по адресу 0, на модуль попадает после show()',
+      'Светодиод горит и меняет цвет',
+    ],
+    start: { parts: [board()], wires: [], code: SKELETON_CPP },
+    checks: [
+      {
+        id: 'pixel', kind: 'schema', text: 'На схеме есть одиночный адресный светодиод WS2812B',
+        hint: 'В палитре, раздел «Компоненты»: «Светодиод WS2812B (1)» — маленькая плата с одним корпусом 5050.',
+        test: (cx) => ({ ok: cx.partsOf('ws2812s').length > 0, detail: '' }),
+      },
+      {
+        id: 'power', kind: 'schema', text: 'Питание: «5V» на 5 В платы, «GND» — на землю',
+        hint: 'Адресному светодиоду нужны и питание, и данные: плюс — на «5V», минус — на «GND».',
+        test: (cx) => ({ ok: cx.partsOf('ws2812s').some((l) => cx.toVcc(l.id, '5V') && cx.toGround(l.id, 'GND')), detail: '' }),
+      },
+      {
+        id: 'data', kind: 'schema', text: 'Провод данных DIN идёт на цифровой вывод платы',
+        hint: 'Данные — один провод: например, DIN → D6. Питание у модуля отдельное.',
+        test: (cx) => ({ ok: cx.partsOf('ws2812s').some((l) => Boolean(digitalPinOf(cx, l, 'DIN'))), detail: '' }),
+      },
+      {
+        id: 'one-pixel', kind: 'code', text: 'Объект Adafruit_NeoPixel создан ровно на один светодиод',
+        hint: 'Adafruit_NeoPixel pixel(1, 6, NEO_GRB + NEO_KHZ800); — у одиночного модуля всего один адрес.',
+        test: (cx) => {
+          const m = /Adafruit_NeoPixel\s+\w+\s*\(\s*([^,]+),/.exec(cx.code);
+          if (!m) return { ok: false, detail: 'объект Adafruit_NeoPixel не найден' };
+          const expr = m[1].trim();
+          return { ok: Number(expr) === 1 || /ONE|SINGLE|PIXELS/.test(expr), detail: `светодиодов в объекте: ${expr}` };
+        },
+      },
+      {
+        id: 'addr0', kind: 'code', text: 'Цвет задаётся по адресу 0',
+        hint: 'pixel.setPixelColor(0, pixel.Color(255, 0, 0)); — у единственного светодиода адрес всего один.',
+        test: (cx) => cx.codeHas(/setPixelColor\s*\(\s*0\s*,/),
+      },
+      {
+        id: 'show', kind: 'code', text: 'Кадр выводится на модуль через show()',
+        hint: 'Пока не вызвать show(), цвет остаётся в буфере, а на светодиоде горит прежний — как в железе.',
+        test: (cx) => cx.codeHas(/\bshow\s*\(\s*\)/) && Boolean(/\bpixel|neo|led\b/i.exec(cx.code)),
+      },
+      {
+        id: 'lit', kind: 'behavior', text: 'Светодиод горит — на модуле ровно один светящийся пиксель',
+        hint: 'Запустите скетч: если на модуле ничего не светится, проверьте провода данных и питания.',
+        test: (cx) => {
+          const list = Object.values(cx.trace.pixels || {});
+          const one = list.find((arr) => arr.length === 1);
+          const ok = Boolean(one) && one[0][0] + one[0][1] + one[0][2] > 12;
+          return { ok, detail: one ? `цвет: rgb(${one[0].join(',')})` : 'цвет не дошёл до модуля' };
+        },
+      },
+      {
+        id: 'changing', kind: 'behavior', text: 'Светодиод меняет цвет — на нём побывало не меньше двух оттенков',
+        hint: 'Меняйте цвет в loop(): красный → зелёный → синий, с delay() между кадрами.',
+        test: (cx) => {
+          const keys = cx.coloursSeen ? cx.coloursSeen(Object.keys(cx.trace.pixels || {})[0]) : [];
+          return { ok: keys.length >= 2, detail: `оттенков на модуле: ${keys.length}` };
+        },
+      },
+    ],
+    solutionExample: 'ws2812-single',
+  },
+
   // ------------------------------------------------- ток, часы и матрица ----
 
   {

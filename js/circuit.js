@@ -431,7 +431,8 @@ export class Circuit {
         // на канал каждого светодиода, то есть до 60 мА на белый.
         case 'ws2812':
         case 'ws2812m':
-        case 'ws2812r': {
+        case 'ws2812r':
+        case 'ws2812s': {
           const vcc = n('5V'), g = n('GND') || gnd, din = n('DIN');
           if (din && g && din !== g) push({ type: 'R', n1: din, n2: g, value: 1e6 });
           const px = Array.isArray(p.props?.pixels) ? p.props.pixels : [];

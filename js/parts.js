@@ -33,6 +33,7 @@ export const SHORT_NAME = {
   pnp: 'транзистор PNP', mosfet: 'MOSFET', tip120: 'Дарлингтон TIP120',
   l298n: 'драйвер L298N', dcmotor: 'мотор постоянного тока', keypad: 'клавиатура 4×4',
   ws2812: 'лента WS2812', ws2812m: 'матрица WS2812', ws2812r: 'кольцо WS2812',
+  ws2812s: 'светодиод WS2812',
   linecar: 'робот-тележка (по линии)',
   sr595: 'сдвиговый регистр 74HC595', sr165: 'сдвиговый регистр 74HC165',
   seg7: 'индикатор', relay: 'реле', joystick: 'джойстик', stepper28byj: 'шаговый двигатель',
@@ -55,7 +56,7 @@ export const REF_PREFIX = {
   usbcable: 'X',
   mpu6050: 'MPU', bmp280: 'BMP', ds18b20: 'T', bh1750: 'LX', mq2: 'GAS', soil: 'SM', sound: 'MIC',
   l298n: 'DA', dcmotor: 'M', keypad: 'SB', sr595: 'DD', sr165: 'DD',
-  ws2812: 'D', ws2812m: 'D', ws2812r: 'D', linecar: 'RB',
+  ws2812: 'D', ws2812m: 'D', ws2812r: 'D', ws2812s: 'D', linecar: 'RB',
   acs712: 'ACS', reed: 'SF', encoder: 'ENC', rtc: 'DS', max7219: 'HG',
   nano: 'A', promini: 'A', leonardo: 'A', mega: 'A',
 };
@@ -1812,9 +1813,10 @@ function wsShade(comp, i, power = 1) {
 }
 
 /** Корпус одного светодиода ленты. sh — заранее посчитанный цвет (wsShade). */
-const WS_CELL = (x, y, size, i, sh = null) => `
-  <circle class="px-glow" data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(size * 0.85).toFixed(1)}"
-          fill="${sh ? sh.fill : '#000'}" opacity="${sh ? sh.glowOpacity : 0}"/>
+const WS_CELL = (x, y, size, i, sh = null, blur = 0, glowFactor = 0.85) => `
+  <circle class="px-glow" data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(size * glowFactor).toFixed(1)}"
+          fill="${sh ? sh.fill : '#000'}" opacity="${sh ? sh.glowOpacity : 0}"
+          ${blur ? `style="filter:blur(${blur}px)"` : ''}/>
   <rect x="${(x - size / 2).toFixed(1)}" y="${(y - size / 2).toFixed(1)}" width="${size}" height="${size}"
         rx="${(size * 0.2).toFixed(1)}" fill="#131a21" stroke="#232e39" stroke-width=".7"/>
   <rect class="px" data-i="${i}" x="${(x - size * 0.33).toFixed(1)}" y="${(y - size * 0.33).toFixed(1)}"
@@ -1832,7 +1834,7 @@ const WS_PADS = (pins) => pins.map((p) => `
   <circle cx="${p.x}" cy="${p.y}" r="1.7" fill="url(#sim-drill)"/>`).join('');
 
 /** Сколько светодиодов у детали на схеме (физический размер, не адресов в скетче). */
-const WS_CAPACITY = { ws2812: 8, ws2812m: 64, ws2812r: 12 };
+const WS_CAPACITY = { ws2812: 8, ws2812m: 64, ws2812r: 12, ws2812s: 1 };
 
 /** Обновление картинки: цвет из props.pixels, яркость и наличие питания. */
 function wsUpdate(g, comp, env) {
@@ -1877,6 +1879,35 @@ const WS2812 = {
         ${['5V', 'DIN', 'GND'].map((t, i) => `<text x="-97" y="${-8 + i * 12}" style="font:4.6px ui-monospace,monospace;fill:#8fa4b6">${t}</text>`).join('')}
         <text x="97" y="-8" style="font:4.6px ui-monospace,monospace;fill:#8fa4b6;text-anchor:end">DOUT</text>
         <text x="56" y="17" style="font:4.6px ui-monospace,monospace;fill:#4d5c69">WS2812B · 5 В</text>`);
+    },
+    update: wsUpdate,
+  },
+
+  /* Одинокий адресный светодиод — тот самый модуль из набора: маленькая плата,
+   * один корпус 5050 и дорожка данных дальше, на DOUT. Внутри светодиода такая
+   * же микросхема-драйвер, поэтому скетч для него — тот же Adafruit_NeoPixel,
+   * только с одним адресом (0). */
+  ws2812s: {
+    name: 'Светодиод WS2812B (1)', category: 'Компоненты', w: 104, h: 62, pixels: 1,
+    pins: () => [
+      { id: '5V', label: '5V', x: -52, y: -14, dir: 'left' },
+      { id: 'DIN', label: 'DIN', x: -52, y: 0, dir: 'left' },
+      { id: 'GND', label: 'GND', x: -52, y: 14, dir: 'left' },
+      { id: 'DOUT', label: 'DOUT', x: 52, y: 0, dir: 'right' },
+    ],
+    render(comp) {
+      const pins = this.pins(comp);
+      return partTag(comp, 104, 62, `
+        <rect x="-53" y="-32" width="106" height="64" rx="5" fill="rgba(0,0,0,.45)"/>
+        <rect x="-52" y="-31" width="104" height="62" rx="5" fill="#12181e" stroke="#2b3540" stroke-width="1"/>
+        <rect x="-50" y="-29" width="100" height="6" rx="3" fill="rgba(255,255,255,.06)"/>
+        ${WS_CELL(0, -8, 30, 0, wsShade(comp, 0), 5, 0.62)}
+        <path d="M -34 16 H 34" stroke="#243039" stroke-width="1.1"/>
+        <path d="M 34 16 l -5 -2.4 M 34 16 l -5 2.4" fill="none" stroke="#3d4b57" stroke-width="1.1"/>
+        <text x="0" y="26" style="font:4.4px ui-monospace,monospace;fill:#4d5c69;text-anchor:middle">WS2812B · 5 В</text>
+        ${WS_PADS(pins)}
+        ${['5V', 'DIN', 'GND'].map((t, i) => `<text x="-42" y="${-10.5 + i * 14}" style="font:4.6px ui-monospace,monospace;fill:#8fa4b6">${t}</text>`).join('')}
+        <text x="42" y="3.5" style="font:4.6px ui-monospace,monospace;fill:#8fa4b6;text-anchor:end">DOUT</text>`);
     },
     update: wsUpdate,
   },
@@ -2380,6 +2411,9 @@ export const RATINGS = {
   ws2812r:    { vMax: 5.5, vMin: -0.6, plus: '5V', minus: 'GND',
                 hint: 'кольцо питается от 5 В, на все 12 светодиодов нужен общий провод',
                 revHint: 'плюс питания кольца — вывод «5V», минус — «GND»' },
+  ws2812s:    { vMax: 5.5, vMin: -0.6, plus: '5V', minus: 'GND',
+                hint: 'адресному светодиоду нужно 5 В: плюс — на «5V», минус — на «GND»',
+                revHint: 'плюс питания светодиода — вывод «5V», минус — «GND»' },
 };
 
 for (const [type, rate] of Object.entries(RATINGS)) {

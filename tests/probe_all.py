@@ -24,7 +24,7 @@ IDS = ["blink", "led", "button", "pot", "rc", "servo", "lcd", "oled",
        "ws2812-rainbow", "ws2812-matrix", "ws2812-ring",
        "linecar-line", "linecar-pwm", "linecar-laps",
        "ws2812-garland", "acs712-ammeter", "rtc-clock", "max7219-face",
-       "reed-alarm", "encoder-menu"]
+       "reed-alarm", "encoder-menu", "ws2812-single"]
 
 
 async def main():
