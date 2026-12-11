@@ -57,7 +57,16 @@ moodle/
 ### Установка из ZIP через админку
 
 Готовый архив лежит в этой ветке: **`releases/mod_robosim-<версия>.zip`**
-(для 1.0.11 — `releases/mod_robosim-1.0.11.zip`). Скачивайте именно его.
+(для 1.0.11 — `releases/mod_robosim-1.0.11.zip`). Прямая ссылка на скачивание:
+
+```
+https://raw.githubusercontent.com/pavelb-coder/sim-ard/moodle/releases/mod_robosim-1.0.11.zip
+```
+
+> Это именно **архив плагина**, а не архив репозитория: внутри сразу лежит
+> `robosim/version.php`, `robosim/lib.php` и `robosim/simulator/`. Архив
+> репозитория (`Code → Download ZIP`) для установки не годится — Moodle скажет
+> «Не удаётся определить тип плагина».
 
 1. Администрирование → **Плагины → Установить плагины → Установить из ZIP-архива**.
 2. Перетащите `mod_robosim-1.0.11.zip` в поле «ZIP-архив» (или «Выберите файл…»).
@@ -65,6 +74,18 @@ moodle/
    `Validating mod_robosim ... OK` и кнопка **Продолжить**.
 4. **Продолжить** → Moodle сам запустит обновление базы и покажет
    «mod_robosim … Success».
+
+Собрать архив из своей копии плагина (после правок) можно одной командой:
+
+```sh
+./tools/make-plugin-zip.sh mod/robosim            # → releases/mod_robosim-<версия>.zip
+./tools/make-plugin-zip.sh /путь/robosim мой.zip   # → свой файл
+```
+
+Скрипт сам кладёт `version.php` на нужный уровень, выкидывает `.git`, `__MACOSX`
+и `.DS_Store` и сразу проверяет результат. **Не собирайте архив вручную** через
+«Сжать в ZIP» в Finder/Explorer: легко получить `robosim/mod/robosim/…` или
+`__MACOSX/` — и Moodle откажется его ставить.
 
 Проверить архив перед загрузкой можно без Moodle:
 
@@ -77,7 +98,8 @@ php tools/check-plugin-zip.php releases/mod_robosim-1.0.11.zip
 
 | Что видно в Moodle | Причина и что делать |
 |---|---|
-| «Этот ZIP-архив не является корректным пакетом плагина» / пришлось вручную выбирать тип и корневой каталог | Скачан **архив репозитория GitHub** (`Code → Download ZIP`): внутри `sim-ard-moodle/mod/robosim/…`, а Moodle ждёт `version.php` на втором уровне. Возьмите `releases/mod_robosim-<версия>.zip`. Проверка: `php tools/check-plugin-zip.php ваш.zip` |
+| **«Не удаётся определить тип плагина. Пожалуйста, выберите тип плагина вручную»** (и появился выпадающий список «Тип плагина — Выбрать…») | В архиве `version.php` лежит **не на втором уровне**: это архив репозитория (`sim-ard-moodle/mod/robosim/…`), либо ZIP собран «с лишней папкой» / на macOS с `__MACOSX`. Ручной выбор типа тут не поможет — нужен правильный архив: `releases/mod_robosim-<версия>.zip`. Проверка: `php tools/check-plugin-zip.php ваш.zip` |
+| «Этот ZIP-архив не является корректным пакетом плагина» | В архиве **несколько корневых каталогов** (например, `robosim/` и `__MACOSX/`) или архив битый. Соберите заново: `./tools/make-plugin-zip.sh mod/robosim` |
 | `[Warning] Target location already exists and will be removed [/…/mod/robosim]` | Это **нормально**: ставится поверх прежней версии. Нажимайте «Продолжить», после установки откройте «Уведомления» — база обновится до новой версии |
 | «Не удалось записать в …/mod/robosim» / `permcheckresultno` | Каталог `mod` принадлежит другому пользователю: `chown -R www-data:www-data /path/to/moodle/mod` |
 | Установка проходит, но в «Добавить элемент или ресурс» нет RoboSim | Не выполнен шаг обновления: `php admin/cli/upgrade.php --non-interactive`, затем `php admin/cli/purge_caches.php`. В «Уведомлениях» не должно остаться пункта про mod_robosim |
