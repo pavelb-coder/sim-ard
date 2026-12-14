@@ -278,7 +278,9 @@ export class Circuit {
           const a = n('1'), b = n('2');
           const st = this.capState.get(p.id) || { vprev: 0 };
           if (a && b && a !== b) {
-            push({ type: 'C', n1: a, n2: b, value: Math.max(1e-12, p.props?.farads ?? 1e-5), vprev: st.vprev });
+            // по умолчанию керамика 10 мкФ, электролит — 100 мкФ (как на подписи детали)
+            const def = p.type === 'electrolytic' ? 1e-4 : 1e-5;
+            push({ type: 'C', n1: a, n2: b, value: Math.max(1e-12, p.props?.farads ?? def), vprev: st.vprev });
           }
           info.state = st;
           break;

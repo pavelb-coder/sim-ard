@@ -57,10 +57,10 @@ moodle/
 ### Установка из ZIP через админку
 
 Готовый архив лежит в этой ветке: **`releases/mod_robosim-<версия>.zip`**
-(для 1.0.11 — `releases/mod_robosim-1.0.11.zip`). Прямая ссылка на скачивание:
+(для 1.0.11 — `releases/mod_robosim-1.0.12.zip`). Прямая ссылка на скачивание:
 
 ```
-https://raw.githubusercontent.com/pavelb-coder/sim-ard/moodle/releases/mod_robosim-1.0.11.zip
+https://raw.githubusercontent.com/pavelb-coder/sim-ard/moodle/releases/mod_robosim-1.0.12.zip
 ```
 
 > Это именно **архив плагина**, а не архив репозитория: внутри сразу лежит
@@ -69,7 +69,7 @@ https://raw.githubusercontent.com/pavelb-coder/sim-ard/moodle/releases/mod_robos
 > «Не удаётся определить тип плагина».
 
 1. Администрирование → **Плагины → Установить плагины → Установить из ZIP-архива**.
-2. Перетащите `mod_robosim-1.0.11.zip` в поле «ZIP-архив» (или «Выберите файл…»).
+2. Перетащите `mod_robosim-1.0.12.zip` в поле «ZIP-архив» (или «Выберите файл…»).
 3. Нажмите **«Установить плагин из ZIP-архива»** → появится строка
    `Validating mod_robosim ... OK` и кнопка **Продолжить**.
 4. **Продолжить** → Moodle сам запустит обновление базы и покажет
@@ -90,7 +90,7 @@ https://raw.githubusercontent.com/pavelb-coder/sim-ard/moodle/releases/mod_robos
 Проверить архив перед загрузкой можно без Moodle:
 
 ```sh
-php tools/check-plugin-zip.php releases/mod_robosim-1.0.11.zip
+php tools/check-plugin-zip.php releases/mod_robosim-1.0.12.zip
 # ✓ Архив годится для «Установить плагин из ZIP» в Moodle
 ```
 
@@ -170,7 +170,7 @@ sudo -u www-data php /var/www/moodle/admin/cli/upgrade.php --non-interactive
 3. Распакуйте в `C:\xampp\htdocs\moodle`.
 4. Скопируйте плагин: каталог `mod\robosim` из этой ветки →
    `C:\xampp\htdocs\moodle\mod\robosim`
-   (или распакуйте `mod_robosim-1.0.11.zip` туда же).
+   (или распакуйте `mod_robosim-1.0.12.zip` туда же).
 5. Создайте папку для данных `C:\xampp\moodledata` (вне `htdocs`).
 6. Откройте <http://localhost/moodle/> и пройдите установку: тип базы
    **MariaDB**, хост `localhost`, база `moodle`, пользователь `root`, пароль пустой
@@ -356,8 +356,8 @@ node tools/extract-examples.mjs ../sim         # примеры и задани�
 | Ручная оценка | отчёт → 6.5 → «Grade saved», оценка в журнале 6.5 |
 | Отчёт учителя | попытки, лучший результат, статус, кнопки Open / Download / Delete |
 | Ученик | своя страница, свои попытки, своя оценка |
-| Форма настроек элемента (1.0.11) | `course/modedit.php` → списки 67 примеров и 47 заданий, задания сгруппированы по уровню (`1 · Первый светодиод` …) |
-| Симулятор 1.0.11 внутри Moodle | 47 заданий и 67 примеров в `iframe`, элемент курса сам открывает настроенное задание (`__sim.tasksPanel.currentId`), `__sim.checkTask('ev-relay')` отвечает, `allow="fullscreen; serial"` (Web Serial) |
+| Форма настроек элемента (1.0.12) | `course/modedit.php` → списки 67 примеров и 47 заданий, задания сгруппированы по уровню (`1 · Первый светодиод` …) |
+| Симулятор 1.0.12 внутри Moodle | 47 заданий и 67 примеров в `iframe`, элемент курса сам открывает настроенное задание (`__sim.tasksPanel.currentId`), `__sim.checkTask('ev-relay')` отвечает, `allow="fullscreen; serial"` (Web Serial) |
 
 ![Страница элемента курса в Moodle](docs/moodle-activity.png)
 

@@ -7,7 +7,7 @@
  * Состояние сериализуется в JSON (файл .robosim) без DOM-мусора.
  */
 
-import { PARTS, pinWorld, allPins, REF_PREFIX } from './parts.js';
+import { PARTS, pinWorld, allPins, REF_PREFIX, fmtFarads, fmtHenries, parseFarads, parseHenries } from './parts.js';
 
 const snap = (v) => Math.round(v / 5) * 5;
 
@@ -91,6 +91,11 @@ export class Schematic {
     const def = PARTS[type];
     if (def?.board) return { lang: def.spec?.defaultLang || 'cpp', code: '' };
     if (type === 'resistor') return { value: 220 };
+    // ёмкость и индуктивность — такие же номиналы, как сопротивление:
+    // по умолчанию керамика 10 мкФ, электролит 100 мкФ, катушка 1 мГн
+    if (type === 'capacitor') return { farads: 1e-5 };
+    if (type === 'electrolytic') return { farads: 1e-4 };
+    if (type === 'inductor') return { henries: 1e-3 };
     if (type === 'led') return { color: '#ff5544' };
     if (type === 'pot') return { value: 0.5, ohms: 10000 };
     if (type === 'button') return { pressed: false };
@@ -627,7 +632,7 @@ export class Schematic {
     });
   }
 
-  /** Двойной клик по детали: у резистора — номинал, у источника — напряжение. */
+  /** Двойной клик по детали: номинал, напряжение, ёмкость или показание датчика. */
   editPart(part) {
     if (part.type === 'resistor') {
       const v = prompt('Сопротивление, Ом:', String(part.props.value));
@@ -643,6 +648,37 @@ export class Schematic {
     } else if (part.type === 'pot') {
       const v = prompt('Полное сопротивление потенциометра, Ом:', String(part.props.ohms));
       if (v !== null && Number(v) > 0) { part.props.ohms = Number(v); this.onChange(); }
+    } else if (part.type === 'capacitor' || part.type === 'electrolytic') {
+      // Ёмкость пишут как на детали: «100н», «0,1 мкФ», «10u», «4700 пФ».
+      // Пустая строка или «Enter» без изменений — оставляем как было.
+      const now = Number(part.props?.farads ?? (part.type === 'electrolytic' ? 1e-4 : 1e-5));
+      const v = prompt(`Ёмкость (${fmtFarads(now)}): 100н, 0,1 мкФ, 10u, 4700 пФ — без приставки считаю в мкФ:`,
+        fmtFarads(now).replace(' ', ''));
+      if (v === null) return;
+      if (v.trim() === '') return;
+      const farads = parseFarads(v);
+      if (!Number.isFinite(farads)) {
+        alert(`Не понял ёмкость «${v}». Примеры: 100н, 0,1 мкФ, 10u, 4700 пФ, 4.7e-6. Без приставки — микрофарады.`);
+        return;
+      }
+      part.props.farads = farads;
+      this.refreshPart(part);
+      this.render();
+      this.onChange();
+    } else if (part.type === 'inductor') {
+      const now = Number(part.props?.henries ?? 1e-3);
+      const v = prompt(`Индуктивность (${fmtHenries(now)}): 100мкГн, 4,7 мГн, 1 (без приставки — мГн):`,
+        fmtHenries(now).replace(' ', ''));
+      if (v === null || v.trim() === '') return;
+      const henries = parseHenries(v);
+      if (!Number.isFinite(henries)) {
+        alert(`Не понял индуктивность «${v}». Примеры: 100мкГн, 4,7 мГн, 1.`);
+        return;
+      }
+      part.props.henries = henries;
+      this.refreshPart(part);
+      this.render();
+      this.onChange();
     } else if (SENSOR_PROPS[part.type]) {
       const spec = SENSOR_PROPS[part.type];
       const v = prompt(spec.ask, String(part.props[spec.key] ?? spec.min));
