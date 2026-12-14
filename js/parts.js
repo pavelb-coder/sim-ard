@@ -95,6 +95,82 @@ const sensorKnob = (cx, cy, alpha, w = 42, key = '') => `
   <rect data-role="knob"${key ? ` data-knob="${key}"` : ''} x="${cx - w / 2 - 3}" y="${cy - 5}" width="${w + 6}" height="14"
         fill="transparent" style="cursor:ew-resize"/>`;
 
+/* ---------------------------------------------------------- номиналы ----
+ * Ёмкость (и индуктивность) школьник вводит как на детали: «100н», «0,1 мкФ»,
+ * «10u», «4700 пФ». Здесь — разбор такой строки в фарады и обратная запись
+ * «по-человечески», чтобы подпись на детали и подсказка в окне совпадали.
+ */
+const numRu = (v, digits = 2) => String(Number(v.toFixed(digits))).replace('.', ',');
+
+/** Фарады словами: 1e-7 → «100 нФ», 4.7e-6 → «4,7 мкФ», 1e-3 → «1 мФ». */
+export function fmtFarads(farads) {
+  const f = Number(farads);
+  if (!Number.isFinite(f) || f <= 0) return '—';
+  const uf = f * 1e6;
+  if (uf >= 1000) return `${numRu(uf / 1000)} мФ`;
+  if (uf >= 1) return `${numRu(uf)} мкФ`;
+  const nf = f * 1e9;
+  if (nf >= 1) return `${numRu(nf)} нФ`;
+  return `${numRu(f * 1e12, 0)} пФ`;
+}
+
+// длинные единицы проверяем раньше коротких: «мкФ» не должно стать «мФ»
+const FARAD_UNITS = [
+  ['мкф', 1e-6], ['µf', 1e-6], ['μf', 1e-6], ['uf', 1e-6], ['мк', 1e-6], ['mc', 1e-6], ['u', 1e-6],
+  ['нф', 1e-9], ['nf', 1e-9], ['н', 1e-9], ['n', 1e-9],
+  ['пф', 1e-12], ['pf', 1e-12], ['п', 1e-12], ['p', 1e-12],
+  ['мф', 1e-3], ['mf', 1e-3],
+  ['ф', 1], ['f', 1],
+];
+// у катушки свои приставки: мкГн, мГн, Гн
+const HENRY_UNITS = [
+  ['мкгн', 1e-6], ['µh', 1e-6], ['μh', 1e-6], ['uh', 1e-6], ['мк', 1e-6], ['u', 1e-6],
+  ['мгн', 1e-3], ['mh', 1e-3], ['м', 1e-3], ['m', 1e-3],
+  ['гн', 1], ['н', 1], ['h', 1],
+];
+
+/**
+ * Разбор номинала из строки. Без единицы число считается в микрофарадах —
+ * именно так подписаны детали в наборе («470» → 470 мкФ).
+ * Возвращает NaN, если строку не понять.
+ */
+export function parseFarads(input, { def = 1e-6, min = 1e-12, max = 0.1, units = FARAD_UNITS } = {}) {
+  if (typeof input === 'number') return clampNominal(input, min, max);
+  const raw = String(input ?? '').trim().toLowerCase().replace(/\s+/g, '').replace(',', '.');
+  const m = /^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*([a-zа-яёµμ]*)$/.exec(raw);
+  if (!m) return NaN;
+  const value = Number(m[1]);
+  if (!Number.isFinite(value)) return NaN;
+  const unit = m[2];
+  // «4.7e-6» — это уже фарады, приставку тут не подставляем
+  let mult = /e/i.test(m[1]) ? 1 : def;
+  if (unit) {
+    const hit = units.find(([suffix]) => unit === suffix || unit.endsWith(suffix));
+    if (!hit) return NaN;
+    mult = hit[1];
+  }
+  return clampNominal(value * mult, min, max);
+}
+
+function clampNominal(v, min, max) {
+  if (!Number.isFinite(v) || v <= 0) return NaN;
+  return Math.min(max, Math.max(min, v));
+}
+
+/** Индуктивность: 1e-3 → «1 мГн», 4.7e-6 → «4,7 мкГн». */
+/** Разбор индуктивности: «100мкГн», «4,7 мГн», «1». */
+export function parseHenries(input) {
+  return parseFarads(input, { def: 1e-3, min: 1e-9, max: 10, units: HENRY_UNITS });
+}
+
+export function fmtHenries(henries) {
+  const h = Number(henries);
+  if (!Number.isFinite(h) || h <= 0) return '—';
+  if (h >= 1) return `${numRu(h)} Гн`;
+  if (h >= 1e-3) return `${numRu(h * 1e3)} мГн`;
+  return `${numRu(h * 1e6)} мкГн`;
+}
+
 /** Плата датчика-модуля: зелёный текстолит и два крепёжных отверстия. */
 const sensorBoard = (comp, w, h, body, extra = '', readout = '') => partTag(comp, w, h, `
   <rect x="${-w / 2 + 4}" y="${-h / 2 + 4}" width="${w - 8}" height="${h - 8}" rx="3"
@@ -182,12 +258,13 @@ const DISCRETE = {
       { id: '2', label: '2', x: 30, y: 0, dir: 'right' },
     ],
     render(comp) {
-      const uf = (comp.props?.farads ?? 1e-5) * 1e6;
-      const text = uf >= 1 ? `${uf.toFixed(0)} мкФ` : `${(uf * 1000).toFixed(0)} нФ`;
+      const farads = Number(comp.props?.farads ?? 1e-5);
+      const uf = farads * 1e6;
+      const text = fmtFarads(farads);
       // маркировка как на настоящей керамике: «104» = 10·10⁴ пФ = 100 нФ
       const mark = uf >= 1
-        ? `${uf.toFixed(0)}u`
-        : `${Math.round(uf * 1e3)}n`;
+        ? `${Number(uf.toFixed(2))}u`
+        : `${Number((farads * 1e9).toFixed(2))}n`;
       return partTag(comp, 64, 30, `
         ${lead(-30, -15)}
         ${lead(15, 30)}
@@ -214,8 +291,7 @@ const DISCRETE = {
       { id: '2', label: '−', x: 30, y: 0, dir: 'right' },
     ],
     render(comp) {
-      const uf = (comp.props?.farads ?? 1e-4) * 1e6;
-      const text = uf >= 1000 ? `${(uf / 1000).toFixed(0)} мФ` : `${uf.toFixed(0)} мкФ`;
+      const text = fmtFarads(comp.props?.farads ?? 1e-4);
       return partTag(comp, 64, 34, `
         ${lead(-30, -12)}
         ${lead(12, 30)}
@@ -231,7 +307,7 @@ const DISCRETE = {
       { id: '2', label: '2', x: 32, y: 0, dir: 'right' },
     ],
     render(comp) {
-      const mh = (comp.props?.henries ?? 1e-3) * 1000;
+      const text = fmtHenries(comp.props?.henries ?? 1e-3);
       // дроссель: тёмный ферритовый сердечник и витки медного провода поверх
       const turns = [0, 1, 2, 3].map((i) => {
         const x = -14 + i * 7.4;
@@ -245,7 +321,7 @@ const DISCRETE = {
         <rect x="-16" y="-9.5" width="32" height="19" rx="6" fill="url(#sim-plastic)" stroke="#20272e" stroke-width=".9"/>
         ${turns}
         <rect x="-13" y="-8.4" width="26" height="3" rx="1.5" fill="rgba(255,255,255,.10)"/>
-        <text x="0" y="22" style="font:6px ui-monospace;fill:#a8c0d2;text-anchor:middle">${mh.toFixed(1)} мГн</text>`);
+        <text x="0" y="22" style="font:6px ui-monospace;fill:#a8c0d2;text-anchor:middle">${text}</text>`);
     },
   },
 

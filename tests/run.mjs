@@ -21,8 +21,8 @@ import { RosBus } from '../js/ros/bus.js';
 import { execute, splitArgs, parseTwist, formatMessage } from '../js/ros/terminal.js';
 import { ROS_TASKS } from '../js/ros/app.js';
 import { renderBoardArt } from '../js/board-art.js';
-import { route, WIRE_COLORS, SIGNAL_COLORS } from '../js/schematic.js';
-import { PARTS, SHORT_NAME, REF_PREFIX } from '../js/parts.js';
+import { route, WIRE_COLORS, SIGNAL_COLORS, Schematic } from '../js/schematic.js';
+import { PARTS, SHORT_NAME, REF_PREFIX, fmtFarads, parseFarads, fmtHenries, parseHenries } from '../js/parts.js';
 import { Circuit } from '../js/circuit.js';
 
 let passed = 0, failed = 0;
@@ -237,6 +237,101 @@ blink(3)
   check('def → async function', /async function blink/.test(t.js));
   check('print → rt.mpPrint', /rt\.mpPrint/.test(t.js));
   check('вызов своей функции становится await', /await blink\(/.test(t.js), t.js);
+}
+
+console.log('\nНоминалы: ёмкость конденсатора меняется двойным кликом');
+
+{
+  check('ёмкость пишется по-человечески: нФ, мкФ, мФ',
+    fmtFarads(1e-7) === '100 нФ' && fmtFarads(1e-5) === '10 мкФ'
+    && fmtFarads(4.7e-6) === '4,7 мкФ' && fmtFarads(1e-3) === '1 мФ'
+    && fmtFarads(4.7e-9) === '4,7 нФ',
+    [fmtFarads(1e-7), fmtFarads(1e-5), fmtFarads(4.7e-6), fmtFarads(1e-3)].join(' / '));
+
+  const near9 = (a, b) => Math.abs(a - b) < b * 1e-6;
+  check('строку с приставкой разбираем как на детали: 100н, 0,1 мкФ, 10u, 4700 пФ',
+    near9(parseFarads('100n'), 1e-7) && near9(parseFarads('0,1 мкФ'), 1e-7)
+    && near9(parseFarads('10u'), 1e-5) && near9(parseFarads('4700 пФ'), 4.7e-9)
+    && near9(parseFarads('100 мкФ'), 1e-4),
+    [parseFarads('100n'), parseFarads('0,1 мкФ'), parseFarads('4700 пФ')].join(' / '));
+  check('без приставки число — это микрофарады, «4.7e-6» — уже фарады',
+    near9(parseFarads('470'), 4.7e-4) && near9(parseFarads('4.7e-6'), 4.7e-6)
+    && near9(parseFarads('1 мФ'), 1e-3) && near9(parseFarads('2.2uF'), 2.2e-6),
+    [parseFarads('470'), parseFarads('4.7e-6'), parseFarads('1 мФ')].join(' / '));
+  check('непонятную строку не принимаем', Number.isNaN(parseFarads('ерунда')) && Number.isNaN(parseFarads('')));
+  check('ёмкость ограничена разумными пределами (1 пФ … 0,1 Ф)',
+    near9(parseFarads('0.001p'), 1e-12) && near9(parseFarads('100 Ф'), 0.1));
+
+  // --- подпись на детали берётся из props.farads
+  const capDef = PARTS.capacitor;
+  const cap = { id: 'c1', type: 'capacitor', props: { farads: 1e-7 }, __def: capDef };
+  check('подпись конденсатора показывает новую ёмкость', capDef.render(cap).includes('100 нФ'),
+    capDef.render(cap).match(/>[^<>]*Ф</)?.[0]);
+  cap.props.farads = 4.7e-5;
+  check('поставили 47 мкФ — подпись обновилась', capDef.render(cap).includes('47 мкФ'));
+  const el = { id: 'c2', type: 'electrolytic', props: { farads: 2.2e-4 }, __def: PARTS.electrolytic };
+  check('электролит подписывается так же: 220 мкФ', PARTS.electrolytic.render(el).includes('220 мкФ'));
+
+  // --- двойной клик: подменяем prompt и проверяем, что номинал записался
+  {
+    const schematic = Object.create(Schematic.prototype);
+    schematic.render = () => {};
+    schematic.onChange = () => { schematic.changed = (schematic.changed || 0) + 1; };
+    schematic.refreshPart = () => {};
+    const part = { id: 'c1', type: 'capacitor', props: { farads: 1e-5 } };
+    const ask = (answer) => { schematic.asked = null; globalThis.prompt = (msg) => { schematic.asked = msg; return answer; }; };
+    globalThis.alert = () => { schematic.alerted = true; };
+
+    ask('100n');
+    schematic.editPart(part);
+    check('двойной клик по конденсатору: «100n» → 100 нФ',
+      Math.abs(part.props.farads - 1e-7) < 1e-15 && /Ёмкость/.test(schematic.asked || '')
+      && schematic.changed === 1,
+      String(part.props.farads));
+
+    ask('0,33 мкФ');
+    schematic.editPart(part);
+    check('двойной клик: «0,33 мкФ» → 330 нФ', Math.abs(part.props.farads - 3.3e-7) < 1e-15, String(part.props.farads));
+
+    ask(null);                       // «Отмена» — значение не меняется
+    schematic.editPart(part);
+    check('отмена в окне ничего не портит', Math.abs(part.props.farads - 3.3e-7) < 1e-15);
+
+    ask('ерунда');
+    schematic.alerted = false;
+    schematic.editPart(part);
+    check('ошибочный ввод не меняет деталь и предупреждает',
+      Math.abs(part.props.farads - 3.3e-7) < 1e-15 && schematic.alerted === true);
+
+    const coil = { id: 'l1', type: 'inductor', props: { henries: 1e-3 } };
+    ask('100мкГн');
+    schematic.editPart(coil);
+    check('двойной клик по катушке: «100мкГн» → 100 мкГн', Math.abs(coil.props.henries - 1e-4) < 1e-12,
+      String(coil.props.henries));
+
+    delete globalThis.prompt;
+    delete globalThis.alert;
+  }
+
+  // --- новая ёмкость действительно влияет на цепь: 100 мкФ заряжается медленнее 10 мкФ
+  {
+    const mkPart = (type, id, props = {}) => ({ id, type, x: 0, y: 0, props, __def: PARTS[type], ref: id.toUpperCase() });
+    // RC-цепь: 5 В → резистор 1 кОм → конденсатор → земля, τ = R·C
+    const charge = (farads) => {
+      const c = new Circuit([mkPart('uno', 'b1'), mkPart('resistor', 'r1', { value: 1000 }), mkPart('capacitor', 'c1', { farads })], [
+        { id: 'w1', a: { compId: 'b1', pin: '5V' }, b: { compId: 'r1', pin: '1' } },
+        { id: 'w2', a: { compId: 'r1', pin: '2' }, b: { compId: 'c1', pin: '1' } },
+        { id: 'w3', a: { compId: 'c1', pin: '2' }, b: { compId: 'b1', pin: 'GND2' } },
+      ]);
+      let res = null;
+      for (let i = 0; i < 5; i++) res = c.solve(new Map([['b1', { pins: new Map(), mode: 'RUN' }]]), 0.005);
+      return res.partInfo.get('c1')?.voltage ?? NaN;
+    };
+    const small = charge(1e-5);
+    const big = charge(1e-4);
+    check('100 мкФ заряжается медленнее, чем 10 мкФ — номинал правда работает в цепи',
+      big < small * 0.6 && small > 3, `за 25 мс: ${big.toFixed(2)} В против ${small.toFixed(2)} В`);
+  }
 }
 
 console.log('\nЭтап 2: переходные процессы и осциллограф');
