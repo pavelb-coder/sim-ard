@@ -1,0 +1,29 @@
+{
+  "name": "robosim",
+  "version": "1.0.12",
+  "private": true,
+  "description": "RoboSim — симулятор Arduino: встроенный локальный сервер и сборка портативного .exe",
+  "license": "MIT",
+  "bin": "server.js",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/run.mjs",
+    "build:exe": "bash tools/build-exe.sh"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
+  },
+  "pkg": {
+    "assets": [
+      "index.html",
+      "styles.css",
+      "README.md",
+      "js/**/*"
+    ],
+    "targets": [
+      "node18-win-x64"
+    ],
+    "outputPath": "release"
+  }
+}

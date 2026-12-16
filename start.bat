@@ -11,6 +11,9 @@ set PORT=%1
 if "%PORT%"=="" set PORT=8080
 set URL=http://localhost:%PORT%/
 
+rem Если рядом лежит портативная сборка — она сама поднимет сервер и откроет браузер.
+if exist "%~dp0release\robosim-server.exe" goto :run_exe
+
 rem py -3 — самый надёжный вариант; обычный python может оказаться заглушкой
 rem из Microsoft Store, поэтому проверяем, что он действительно запускается.
 where py >nul 2>nul && py -3 -c "import sys" >nul 2>nul && goto :run_py
@@ -22,6 +25,10 @@ echo Поставьте Python: https://www.python.org/downloads/
 echo При установке включите галочку "Add python.exe to PATH".
 pause
 exit /b 1
+
+:run_exe
+"%~dp0release\robosim-server.exe" %PORT%
+exit /b %errorlevel%
 
 :run_py
 set PYCMD=py -3

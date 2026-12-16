@@ -1,9 +1,3 @@
-# системный мусор
-.DS_Store
-Thumbs.db
-*.log
-# временные файлы разработки
-/tmp/
 node_modules/
-.venv/
-__pycache__/
+release/
+npm-debug.log*
